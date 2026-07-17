@@ -1,81 +1,107 @@
 name: CI/CD Pipeline
 
 on:
- push:
- branches: 
- pull_request:
- branches: 
+  push:
+    branches:
+      - main
+
+  pull_request:
+    branches:
+      - main
+
+env:
+  AWS_REGION: us-west-2
+  AWS_ACCOUNT_ID: "123456789012"
+  EKS_CLUSTER: my-eks-cluster
+  IMAGE_NAME: myapp
+  IMAGE_TAG: ${{ github.sha }}
 
 jobs:
- build-test-scan-deploy:
- runs-on: ubuntu-latest
+  build-test-scan-deploy:
+    runs-on: ubuntu-latest
 
- env:
- AWS_REGION: us-west-2 # adjust as needed
- EKS_CLUSTER: my-eks-cluster # your EKS cluster name
- IMAGE_NAME: myapp # Docker image name
- IMAGE_TAG: ${{ github.sha }}
+    permissions:
+      id-token: write
+      contents: read
 
- steps:
- # 1️⃣ Checkout repository
- - name: Checkout repository
- uses: actions/checkout@v3
+    steps:
 
- # 2️⃣ Set up Docker Buildx
- - name: Set up Docker Buildx
- uses: docker/setup-buildx-action@v2
+      # Checkout source code
+      - name: Checkout repository
+        uses: actions/checkout@v4
 
- # 3️⃣ Log in to Amazon ECR (or your registry)
- - name: Configure AWS credentials
- uses: aws-actions/configure-aws-credentials@v2
- with:
- aws-region: ${{ env.AWS_REGION }}
- role-to-assume: arn:aws:iam::123456789012:role/GitHubActionsECRAccess # replace
+      # Setup Docker Buildx
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
 
- - name: Login to Amazon ECR
- run: |
- aws ecr get-login-password --region ${{ env.AWS_REGION }} | docker login --username AWS --password-stdin .dkr.ecr.${{ env.AWS_REGION }}.amazonaws.com
+      # Configure AWS Credentials using OIDC
+      - name: Configure AWS Credentials
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          aws-region: ${{ env.AWS_REGION }}
+          role-to-assume: arn:aws:iam::123456789012:role/GitHubActionsECRAccess
 
- # 4️⃣ Build Docker image
- - name: Build Docker image
- run: |
- docker build -t ${{ env.IMAGE_NAME }}:${{ env.IMAGE_TAG }} .
- docker tag ${{ env.IMAGE_NAME }}:${{ env.IMAGE_TAG }} .dkr.ecr.${{ env.AWS_REGION }}.amazonaws.com/${{ env.IMAGE_NAME }}:${{ env.IMAGE_TAG }}
+      # Login to Amazon ECR
+      - name: Login to Amazon ECR
+        run: |
+          aws ecr get-login-password --region ${{ env.AWS_REGION }} \
+          | docker login \
+            --username AWS \
+            --password-stdin \
+            ${{ env.AWS_ACCOUNT_ID }}.dkr.ecr.${{ env.AWS_REGION }}.amazonaws.com
 
- # 5️⃣ Run unit/integration tests
- - name: Run tests
- run: |
- # replace with your test command, e.g.:
- ./run-tests.sh
+      # Build Docker Image
+      - name: Build Docker Image
+        run: |
+          docker build -t ${{ env.IMAGE_NAME }}:${{ env.IMAGE_TAG }} .
 
- # 6️⃣ Install Trivy
- - name: Install Trivy
- run: |
- sudo apt-get update && sudo apt-get install -y wget
- wget https://github.com/aquasecurity/trivy/releases/download/v0.49.1/trivy_0.49.1_Linux-64bit.tar.gz
- tar -xzf trivy_0.49.1_Linux-64bit.tar.gz trivy
- sudo mv trivy /usr/local/bin/
+          docker tag \
+          ${{ env.IMAGE_NAME }}:${{ env.IMAGE_TAG }} \
+          ${{ env.AWS_ACCOUNT_ID }}.dkr.ecr.${{ env.AWS_REGION }}.amazonaws.com/${{ env.IMAGE_NAME }}:${{ env.IMAGE_TAG }}
 
- # 7️⃣ Scan image with Trivy (fail on HIGH/CRITICAL)
- - name: Scan Docker image
- run: |
- trivy image --severity HIGH,CRITICAL --ignore-unfixed .dkr.ecr.${{ env.AWS_REGION }}.amazonaws.com/${{ env.IMAGE_NAME }}:${{ env.IMAGE_TAG }}
+      # Run Tests
+      - name: Run Tests
+        run: |
+          chmod +x run-tests.sh
+          ./run-tests.sh
 
- # 8️⃣ Push image to ECR
- - name: Push Docker image
- run: |
- docker push .dkr.ecr.${{ env.AWS_REGION }}.amazonaws.com/${{ env.IMAGE_NAME }}:${{ env.IMAGE_TAG }}
+      # Install Trivy
+      - name: Install Trivy
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y wget
 
- # 9️⃣ Set up kubectl for EKS
- - name: Configure kubectl
- uses: aws-actions/eks-kubectl@v2
- with:
- cluster-name: ${{ env.EKS_CLUSTER }}
- aws-region: ${{ env.AWS_REGION }}
+          wget https://github.com/aquasecurity/trivy/releases/download/v0.49.1/trivy_0.49.1_Linux-64bit.tar.gz
 
- # 10️⃣ Deploy to EKS (apply Kubernetes manifest)
- - name: Deploy to EKS
- run: |
- # Ensure you have a k8s deployment yaml that references the image tag
- kubectl set image deployment/${{ env.IMAGE_NAME }} ${{ env.IMAGE_NAME }}=.dkr.ecr.${{ env.AWS_REGION }}.amazonaws.com/${{ env.IMAGE_NAME }}:${{ env.IMAGE_TAG }} --record
- kubectl rollout status deployment/${{ env.IMAGE_NAME }} --timeout=120s
+          tar -xzf trivy_0.49.1_Linux-64bit.tar.gz
+
+          sudo mv trivy /usr/local/bin/
+
+      # Scan Docker Image
+      - name: Scan Docker Image
+        run: |
+          trivy image \
+          --severity HIGH,CRITICAL \
+          --ignore-unfixed \
+          ${{ env.AWS_ACCOUNT_ID }}.dkr.ecr.${{ env.AWS_REGION }}.amazonaws.com/${{ env.IMAGE_NAME }}:${{ env.IMAGE_TAG }}
+
+      # Push Docker Image
+      - name: Push Docker Image
+        run: |
+          docker push \
+          ${{ env.AWS_ACCOUNT_ID }}.dkr.ecr.${{ env.AWS_REGION }}.amazonaws.com/${{ env.IMAGE_NAME }}:${{ env.IMAGE_TAG }}
+
+      # Configure kubectl
+      - name: Update kubeconfig
+        run: |
+          aws eks update-kubeconfig \
+            --region ${{ env.AWS_REGION }} \
+            --name ${{ env.EKS_CLUSTER }}
+
+      # Deploy to EKS
+      - name: Deploy to EKS
+        run: |
+          kubectl set image deployment/${{ env.IMAGE_NAME }} \
+          ${{ env.IMAGE_NAME }}=${{ env.AWS_ACCOUNT_ID }}.dkr.ecr.${{ env.AWS_REGION }}.amazonaws.com/${{ env.IMAGE_NAME }}:${{ env.IMAGE_TAG }}
+
+          kubectl rollout status deployment/${{ env.IMAGE_NAME }} --timeout=120s

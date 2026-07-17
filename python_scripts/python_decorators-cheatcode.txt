@@ -1,0 +1,550 @@
+# Python Decorators Interview Cheat Sheet
+
+# What is a Decorator?
+
+A decorator is a function that:
+
+* takes another function as input
+* adds extra functionality
+* returns modified function
+
+---
+
+# Basic Syntax
+
+```python
+def decorator(func):
+
+    def wrapper():
+        print("Before")
+
+        func()
+
+        print("After")
+
+    return wrapper
+```
+
+---
+
+# Applying Decorator
+
+```python
+@decorator
+def hello():
+    print("Hello")
+
+hello()
+```
+
+Equivalent to:
+
+```python
+hello = decorator(hello)
+```
+
+---
+
+# Decorator Flow
+
+```text
+Original Function
+       ↓
+Decorator Receives Function
+       ↓
+Wrapper Adds Extra Logic
+       ↓
+Modified Function Returned
+```
+
+---
+
+# Most Important Interview Point
+
+Decorators are mainly used for:
+
+* logging
+* retries
+* authentication
+* timing
+* validation
+* monitoring
+* caching
+* permissions
+* auditing
+
+---
+
+# Decorator with Arguments
+
+```python
+from functools import wraps
+
+
+def decorator(func):
+
+    @wraps(func)
+    def wrapper(*args, **kwargs):
+
+        print("Before Function")
+
+        result = func(*args, **kwargs)
+
+        print("After Function")
+
+        return result
+
+    return wrapper
+
+
+@decorator
+def add(a, b):
+    return a + b
+
+
+print(add(2, 3))
+```
+
+---
+
+# Why Use wraps?
+
+Without wraps:
+
+```python
+print(func.__name__)
+```
+
+may show:
+
+```text
+wrapper
+```
+
+With wraps:
+
+```python
+from functools import wraps
+```
+
+original metadata is preserved.
+
+---
+
+# Logging Decorator
+
+```python
+from functools import wraps
+
+
+def logger(func):
+
+    @wraps(func)
+    def wrapper(*args, **kwargs):
+
+        print(f"Executing: {func.__name__}")
+
+        return func(*args, **kwargs)
+
+    return wrapper
+
+
+@logger
+def deploy():
+    print("Deployment started")
+
+
+deploy()
+```
+
+---
+
+# Timer Decorator
+
+```python
+import time
+from functools import wraps
+
+
+def timer(func):
+
+    @wraps(func)
+    def wrapper(*args, **kwargs):
+
+        start = time.time()
+
+        result = func(*args, **kwargs)
+
+        end = time.time()
+
+        print(f"Execution Time: {end-start:.2f}s")
+
+        return result
+
+    return wrapper
+
+
+@timer
+def task():
+    time.sleep(2)
+
+
+task()
+```
+
+---
+
+# Retry Decorator
+
+```python
+import time
+from functools import wraps
+
+
+def retry(attempts=3):
+
+    def decorator(func):
+
+        @wraps(func)
+        def wrapper(*args, **kwargs):
+
+            for attempt in range(attempts):
+
+                try:
+                    return func(*args, **kwargs)
+
+                except Exception as e:
+                    print("Retrying...", e)
+                    time.sleep(1)
+
+        return wrapper
+
+    return decorator
+
+
+@retry(attempts=3)
+def deploy():
+    raise Exception("API Failure")
+
+
+deploy()
+```
+
+---
+
+# Exception Handling Decorator
+
+```python
+from functools import wraps
+
+
+def safe_execution(func):
+
+    @wraps(func)
+    def wrapper(*args, **kwargs):
+
+        try:
+            return func(*args, **kwargs)
+
+        except Exception as e:
+            print("Error:", e)
+
+    return wrapper
+
+
+@safe_execution
+def test():
+    1 / 0
+
+
+test()
+```
+
+---
+
+# Authentication Decorator
+
+```python
+from functools import wraps
+
+
+def authenticate(func):
+
+    @wraps(func)
+    def wrapper(user):
+
+        if user != "admin":
+            print("Access Denied")
+            return
+
+        return func(user)
+
+    return wrapper
+
+
+@authenticate
+def dashboard(user):
+    print("Welcome Admin")
+
+
+dashboard("admin")
+```
+
+---
+
+# Notification Decorator
+
+```python
+from functools import wraps
+
+
+def notify(func):
+
+    @wraps(func)
+    def wrapper(*args, **kwargs):
+
+        result = func(*args, **kwargs)
+
+        print("Sending Slack Notification")
+
+        return result
+
+    return wrapper
+
+
+@notify
+def deploy():
+    print("Deployment Completed")
+
+
+deploy()
+```
+
+---
+
+# Audit Decorator
+
+```python
+from functools import wraps
+import datetime
+import os
+
+
+def audit(func):
+
+    @wraps(func)
+    def wrapper(*args, **kwargs):
+
+        print("User:", os.getenv("USER"))
+        print("Time:", datetime.datetime.now())
+
+        return func(*args, **kwargs)
+
+    return wrapper
+
+
+@audit
+def delete_pod():
+    print("Pod Deleted")
+
+
+delete_pod()
+```
+
+---
+
+# Multiple Decorators
+
+```python
+@logger
+@timer
+@retry()
+def deploy():
+    pass
+```
+
+Execution Order:
+
+```text
+logger(timer(retry(deploy)))
+```
+
+---
+
+# Built-in Decorators
+
+# @staticmethod
+
+```python
+class Test:
+
+    @staticmethod
+    def hello():
+        print("Hello")
+```
+
+---
+
+# @classmethod
+
+```python
+class Test:
+
+    @classmethod
+    def show(cls):
+        print(cls)
+```
+
+---
+
+# @property
+
+```python
+class User:
+
+    @property
+    def name(self):
+        return "Srinivas"
+```
+
+---
+
+# Flask Example
+
+```python
+@app.route("/")
+def home():
+    return "Hello"
+```
+
+`@app.route()` is a decorator.
+
+---
+
+# FastAPI Example
+
+```python
+@app.get("/users")
+def users():
+    return []
+```
+
+---
+
+# Real DevOps Example
+
+```python
+from functools import wraps
+import subprocess
+import time
+
+
+def logger(func):
+
+    @wraps(func)
+    def wrapper(*args, **kwargs):
+
+        print(f"Running: {func.__name__}")
+
+        return func(*args, **kwargs)
+
+    return wrapper
+
+
+
+def timer(func):
+
+    @wraps(func)
+    def wrapper(*args, **kwargs):
+
+        start = time.time()
+
+        result = func(*args, **kwargs)
+
+        end = time.time()
+
+        print(f"Execution Time: {end-start:.2f}s")
+
+        return result
+
+    return wrapper
+
+
+@logger
+@timer
+def restart_deployment():
+
+    subprocess.run([
+        "kubectl",
+        "rollout",
+        "restart",
+        "deployment/app"
+    ])
+
+
+restart_deployment()
+```
+
+---
+
+# Common Interview Questions
+
+## What is a decorator?
+
+A function that modifies another function without changing original code.
+
+---
+
+## Why use decorators?
+
+To reuse common logic like:
+
+* logging
+* retries
+* authentication
+* timing
+* monitoring
+
+---
+
+## What does @ mean?
+
+```python
+@decorator
+```
+
+means:
+
+```python
+a = decorator(a)
+```
+
+---
+
+## Why use *args and **kwargs?
+
+To support any number of arguments.
+
+---
+
+## Why use wraps?
+
+To preserve original function metadata.
+
+---
+
+## Difference between normal function and decorator?
+
+Decorator modifies another function dynamically.
+
+---
+
+# Easy Memory Trick
+
+```text
+Decorator = Wrapper around function
+```
+
+---
+
+# Real

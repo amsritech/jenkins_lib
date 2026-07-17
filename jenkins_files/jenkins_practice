@@ -1,0 +1,18 @@
+pipeline {
+    agent any
+    agent { label 'docker-node'}
+    agent { label 'docker-node'}
+    agent { label 'docker-node'}
+    agent any
+    agent any
+    agent {lable 'docker-node'}
+    agent {label 'docker-node}
+    environment {
+        app_config = "disk"
+        your_name= "srinivas"
+
+    }
+    parameters {
+        string(name: 'Branch' , defaultValue: 'main')
+    }
+}

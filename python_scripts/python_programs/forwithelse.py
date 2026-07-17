@@ -14,5 +14,8 @@ for gadget in essential_gadgets:
     if not found:
         print("Missing gadget:", gadget)
     
+
+
+    
     
     
